@@ -1,0 +1,239 @@
+---
+title: "Class07: Machine Learning 1"
+author: "David Gooding"
+format: pdf
+editor: visual
+---
+
+## Background
+
+Today we will explore some core machine learning methods that are very popular in bioinformatics. These include **clustering** and **dimensionallity reduction**.
+
+## K-means
+
+The main function in "base R" K means clustering is called `kmeans()`
+
+Before we go too deep let's make up some "simple" data you can cluster and know if we are getting good results or not. To do that we use the `rnorm()` function
+
+```{r}
+rnorm(10)
+```
+
+```{r}
+hist( rnorm(10000))
+```
+
+Give me 30 points centered at -3 and +3.
+
+```{r}
+tmp <- c(rnorm(30, mean = -3), rnorm(30, mean=+3))
+
+x <- cbind(x= tmp, y= rev(tmp))
+
+plot(x)
+```
+
+Now try `kmeans()` on this input data `x`
+
+```{r}
+k <- kmeans(x, centers = 2)
+k
+```
+
+To get the results we can use `k$size` etc. to access each component result:
+
+> Q. How many points are in each cluster?
+
+```{r}
+k$size
+```
+
+> Q. What "component" of your results object details cluster membership?
+
+```{r}
+k$cluster
+```
+
+> Q. What "component" of your results object details cluster centers?
+
+```{r}
+k$centers
+```
+
+> Q. Make a results figure of our data with points colored by cluster along with cluster centers?
+
+```{r}
+plot(x, col = k$cluster)
+points(k$centers, col= "blue", pch= 15)
+```
+
+> Q. Run kmeans again and cluster into 4 clusters producing a results figure with points colored by cluster and showing the cluster centers?
+
+```{r}
+k <- kmeans(x, centers = 4)
+k
+```
+
+Now for the plot.
+
+```{r}
+plot(x, col = k$cluster)
+points(k$centers, col= "blue", pch= 15)
+```
+
+> **N.B** You need to tell K-means the number of cluster (i.e set 'center=2\`)!!
+
+One approuch is to try different values for `centers` and pick the best one:
+
+```{r}
+ans <- NULL
+
+for(i in 1:10) {
+  #cat(i,"\n")
+km <- kmeans(x, centers = i)
+ans <- c(ans,km$tot.withinss)
+}
+```
+
+```{r}
+plot(ans, type = "o",
+     xlab= "Number of clusters",
+     ylab= "Total sum of Square Distance")
+```
+
+## Hierarchical Clustering
+
+The main function in "base" R for is called `hclust()`
+
+This function does not take your "raw" data for clusting. You must first build a "distance matrix" from your data and pass this as input for `hclust()`.
+
+```{r}
+d <- dist(x)
+hc <- hclust(d)
+hc
+```
+
+```{r}
+plot(hc)
+abline(h=8, col= "red")
+```
+
+Once we have our `hclust()` object (our "tree") we can "cut" the tree to reavel the clustering pattern:
+
+```{r}
+cutree(hc, h=8)
+```
+
+You can use either `h=` or `k=` to `cutree()`
+
+```{r}
+grps <- cutree(hc, h=8)
+
+```
+
+> Q. Make. plot of input data `x` with your clusters from `hcluster()`
+
+```{r}
+plot(x, col = grps)
+
+```
+
+## (PCA): Principle Component Analysis
+
+PCA is a dimensionality reduction method that is popular for realing patterns in complex data sets.
+
+### Analysis of UK food data
+
+Let's look at some data on eating habits of folks from the UK to see if there are patterns and trends of some regions being distinct from others.
+
+### Data Import
+
+The data is made avaible in CSV format so we use `read.csv()`:
+
+```{r}
+x <- read.csv("https://tinyurl.com/UK-foods", row.names = 1)
+x
+```
+
+> Q1. How many rows and columns are in your new data frame named x? What R functions could you use to answer this questions?
+
+```{r}
+nrow(x)
+ncol(x)
+```
+
+> Q2. Which approach to solving the ‘row-names problem’ mentioned above do you prefer and why? Is one approach more robust than another under certain circumstances?
+
+Answered in class...
+
+Some plots:
+
+```{r}
+barplot(as.matrix(x), beside=T, col=rainbow(nrow(x)))
+```
+
+> Q3: Changing what optional argument in the above barplot() function results in the following plot?
+
+Change to "False"
+
+```{r}
+barplot(as.matrix(x), beside=F, col=rainbow(nrow(x)))
+```
+
+### Pairs plots and heatmaps
+
+One plot can be useful for relativly small datasets is a `pairs()` plot:
+
+```{r}
+pairs(x, col=rainbow(nrow(x)), pch=16)
+```
+
+> **Kep-point**: Even relatively small datasets can prove challenging to interpret
+
+Given that it is quite difficult to make sense of even this relatively small data set. Hopefully, we can clearly see that a powerful analytical method is absolutely necessary if we wish to observe trends and patterns in larger datasets.
+
+## PCA to the rescue!
+
+The main function in "base" R for PCA is called `prcom()`:
+
+This function will require the transpose of our dataset.
+
+```{r}
+pca <- prcomp(t(x))
+summary(pca)
+```
+
+We can see how well our PCA results are doing in terms of the *variance captured* from the original data in each PC.
+
+I can see what is in my `pca` result object by:
+
+```{r}
+attributes(pca)
+```
+
+Of these `pca$x` is our main result. We can use it to make a result figure often called a PCA okt or a score-plot.
+
+```{r}
+pca$x
+```
+
+```{r}
+library(ggplot2)
+
+ggplot(pca$x) + 
+  aes(PC1, PC2) +
+  geom_point(col= c("orange", "red", "blue", "darkgreen"))
+```
+
+A "loadings" plot can show us how the original dimensions/variables contribute to our new PC axis. This is detailed in the `psa$xrotation` competent of our result object:
+
+```{r}
+ggplot(pca$rotation) +
+  aes(x = PC1, 
+      y = reorder(rownames(pca$rotation), PC1)) +
+  geom_col(fill = "steelblue")
+```
+
+```{r}
+
+```
