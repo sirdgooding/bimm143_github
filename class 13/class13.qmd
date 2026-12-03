@@ -1,0 +1,317 @@
+---
+title: "Class 12: RNA Seq Analysis with DESeq2"
+author: "David Gooding"
+format: pdf
+editor: visual
+---
+
+##Background
+
+Today we will do our first RNA Seq analysis of a dataset from with dexamethasone (synthetic glucocorticoid steroid), on airway smooth muscle cells.
+
+##Data Import
+
+There are two imput csv files to read. The first is so-called "counts" data and the second is metadata about the desing of the experiemnt (i.e the columns in "count"):
+
+```{r}
+counts <- read.csv("airway_scaledcounts.csv", row.names = 1)
+metadata <- read.csv("airway_metadata.csv")
+
+head(counts)
+head(metadata)
+```
+
+> Q1. How many genes are in this dataset?
+
+```{r}
+nrow(counts)
+```
+
+> Q2. How many ‘control’ cell lines do we have?
+
+```{r}
+table(metadata$dex)
+```
+
+## Analysis by hand
+
+```{r}
+head(counts)
+```
+
+Our plan is to compare "control" vs "treated". We can calculate the mean count value for every gene (rows) in all 4 "control" experiemnts and comapre it to the mean value "count" in all trated experiemnts
+
+1.  Extract all "control" columns
+2.  Calculate the mean of those columns
+3.  Same for Treated
+
+```{r}
+control.inds <- metadata$dex == "control"
+
+control.counts <- counts[,control.inds]
+
+dim(control.counts)
+```
+
+```{r}
+control.mean <- rowMeans( control.counts ) 
+head(control.mean)
+```
+
+```{r}
+treated.inds <- metadata$dex == "treated"
+
+treated.counts <- counts[,treated.inds]
+
+dim(treated.counts)
+```
+
+```{r}
+treated.mean <- rowMeans( treated.counts ) 
+head(treated.mean)
+```
+
+For easy book keeping lets store these two mean values together in one data.frame called `meancounts`
+
+```{r}
+meancounts <- data.frame(control.mean, treated.mean)
+```
+
+> Q5. Make a plot with base R or ggplot2
+
+```{r}
+plot(meancounts)
+```
+
+```{r}
+library(ggplot2)
+
+ggplot(meancounts, aes(x = meancounts[,1], y = meancounts[,2])) +
+  geom_point() +
+  labs(x = "Control", y = "Treated")
+```
+
+> Q. Replot these on a log-log axis scale.
+
+```{r}
+library(ggplot2)
+
+ggplot(meancounts, aes(x = control.mean, y = treated.mean)) +
+  geom_point() +
+  scale_x_continuous(trans = "log2") +
+  scale_y_continuous(trans = "log2") +
+  labs(x = "log Control", y = "log Treated")
+```
+
+We can compare the mean values of treated and control in terms of "log fold change values". Typically we use log2 units:
+
+```{r}
+log2(20/40)
+```
+
+Let's add our Log2 Fold Change `log2fc` values to our `meancounts` dataframe
+
+```{r}
+meancounts$log2fc <- log2(meancounts$treated.mean / meancounts$control.mean)
+head(meancounts)
+```
+
+A common thershold for calling a gene "up regulated" is log2fc value of +2. For "down regulated" it is -2.
+
+First filter out zero count genes - as we can't say anything about them if we don't have any count data for them.
+
+```{r}
+zero.vals <- which(meancounts[,1:2]==0, arr.ind=TRUE)
+
+to.rm <- unique(zero.vals[,1])
+mycounts <- meancounts[-to.rm,]
+head(mycounts)
+```
+
+> Q. How many genes are "up regulated" at +2 or above?
+
+```{r}
+sum(mycounts$log2fc >= 2)
+```
+
+## DESeq2 Analysis
+
+Let's do this properly and put a P-value on these differences to keep our inner stats nerd happy.
+
+```{r, message= FALSE}
+library(DESeq2)
+```
+
+To use DESeq2 we need to have our input data (our `counts` and `metadata`) stored toegther in a specific format that DESeq uses.
+
+```{r}
+## Set up for DESeq
+dds <- DESeqDataSetFromMatrix(countData = counts,
+                              colData = metadata,
+                              design = ~dex)
+```
+
+Now we can run the main analysis with the `DESeq()`
+
+```{r}
+dds <- (DESeq(dds))
+```
+
+We can get our main results table from this `dds` object with `results()`:
+
+```{r}
+res <- results(dds)
+head(res)
+```
+
+## Summary Figure
+
+A common plot in this type of work combines log2fc values and adjusted P-values together into one figure to highlight genes to focus on that both chnage allot in experession values and that change is significant.
+
+```{r}
+ggplot(res) +
+  aes(log2FoldChange, padj) +
+  geom_point()
+```
+
+```{r}
+ggplot(res) +
+  aes(log2FoldChange, -log(padj)) +
+  geom_point() +
+  geom_vline(xintercept = -2, col="red") +
+  geom_vline(xintercept = 2, col="red") +
+  geom_hline(yintercept = -log(0.05), col="red")
+
+```
+
+## Save our results so far
+
+```{r}
+write.csv(res, file = "my_results.csv")
+```
+
+```{r}
+library(ggplot2)
+
+
+mycols <- rep("gray", nrow(res))
+
+mycols[abs(res$log2FoldChange) > 2] <- "red"
+
+inds <- (res$padj < 0.01) & (abs(res$log2FoldChange) > 2)
+mycols[which(inds)] <- "blue"
+
+res$color <- mycols
+
+ggplot(res) +
+  aes(x = log2FoldChange, y = -log(padj)) +
+  geom_point(aes(color = color), shape = 1) +
+  scale_color_identity() +
+  geom_vline(xintercept = c(-2, 2), col = "gray", lty = 2) +
+  geom_hline(yintercept = -log(0.01), col = "gray", lty = 2) +
+  labs(
+    x = "Log2(FoldChange)",
+    y = "-Log(P-value)"
+  ) +
+  theme_classic()
+```
+
+## Adding Annotation
+
+Our main results to date are in the object called `res`. It has only ENSEMBLE IDs at the moment `rownames(res)`.
+
+```{r}
+head(res)
+```
+
+We will use two bioconductor packages to ass gene symbols and entrez IDs to our results. These are **AnnotationDbi** and **org.Hs.eg.db**. To install these we need to use BiocManger `BiocManger::install()`
+
+```{r}
+library(AnnotationDbi)
+library(org.Hs.eg.db)
+```
+
+Let's first have a peak at the different database formats we can "map" between.
+
+```{r}
+columns(org.Hs.eg.db)
+```
+
+We can use `mapIds` function to translate or map our "ENSEMBL" format rownames to gene "SYMBOL wtc.
+
+```{r}
+res$symbol <- mapIds(org.Hs.eg.db,
+       keys=rownames(res), #Our current IDS
+       keytype = "ENSEMBL", #Their current format
+       column= "SYMBOL") # The Format swe want!
+
+```
+
+We can also add "GENENAME" and "ENTREZID", you can add these in the same way resulting in a `res$genename` and `res$entrez` columns in our coluimns in our main `res` results object:
+
+```{r}
+res$genename <- mapIds(org.Hs.eg.db,
+       keys=rownames(res), #Our current IDS
+       keytype = "ENSEMBL", #Their current format
+       column= "GENENAME") # The Format swe want!
+
+res$entrez <- mapIds(org.Hs.eg.db,
+       keys=rownames(res), #Our current IDS
+       keytype = "ENSEMBL", #Their current format
+       column= "ENTREZID") # The Format swe want!
+
+head(res)
+```
+
+## Pathway Analysis
+
+For this analysis we need 3 more packages. `BiocManager::install( c("pathview", "gage", "gageData") )`
+
+```{r}
+library(pathview)
+library(gage)
+library(gageData)
+```
+
+As input `gage` wants a simple vector of importance (e.g. our log2 fold-change values) that has the correct gene IDS set as the `names()`
+
+```{r}
+foldchanges <- res$log2FoldChange
+names(foldchanges) <- res$entrez
+```
+
+```{r}
+# Load my gene-sets/pathway
+data(kegg.sets.hs)
+keggres = gage(foldchanges, gsets=kegg.sets.hs)
+```
+
+Whats in our gage results?
+
+```{r}
+# Look at the first three down (less) pathways
+
+attributes(keggres)
+
+head(keggres$less, 3)
+
+
+```
+
+We can take any "pathways" via thier KEGG hsa ID and our `foldchanges` vector and see how our genes map to the pathway.
+
+```{r}
+pathview(gene.data=foldchanges, pathway.id="hsa05310")
+```
+
+![](hsa05310.pathview.png)
+
+```{r}
+pathview(gene.data=foldchanges, pathway.id="hsa04940")
+
+pathview(gene.data=foldchanges, pathway.id="hsa05332")
+```
+
+![](hsa04940.pathview.png)
+
+![](hsa05332.pathview.png)

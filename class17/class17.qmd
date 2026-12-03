@@ -1,0 +1,43 @@
+---
+title: "Class 17 - Online"
+author: "David Gooding"
+format: pdf
+editor: visual
+---
+
+```{r}
+data <- read.csv("373531-SampleGenotypes-Homo_sapiens_Variation_Sample_rs8067378 (2).csv")
+head(data)
+colnames(data)
+```
+
+Sort the data
+
+```{r}
+mxl <- data[grepl("MXL", data[[3]]), ]
+table(mxl[[2]])
+sum(mxl[[2]] == "G|G") / nrow(mxl)
+sum(mxl[[2]] == "G|G") / nrow(mxl) * 100
+```
+
+> Q14. Generate a boxplot with a box per genotype, what could you infer from the relative
+expression value between A/A and G/G displayed in this plot? Does the SNP effect the
+expression of ORMDL3? Hint: An example boxplot is provided overleaf – yours does not need
+to be as polished as this one
+
+```{r}
+data <- read.table("https://bioboot.github.io/bggn213_W19/class-material/rs8067378_ENSG00000172057.6.txt",
+                   header = TRUE)
+
+head(data)
+table(data[,2])
+tapply(data[,3], data[,2], median)
+
+boxplot(data[,3] ~ data[,2],
+        xlab = "Genotype",
+        ylab = "ORMDL3 Expression",
+        main = "ORMDL3 Expression by Genotype",
+        col = c("lightblue", "lightgreen", "pink"))
+```
+
+The A/A genotype have higher ORMDL3 expression than the G/G genotype. The SNP is associated seems to change in ORMDL3 expression.

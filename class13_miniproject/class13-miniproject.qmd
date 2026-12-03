@@ -1,0 +1,264 @@
+---
+title: "Class 13: RNASeq Mini Project"
+author: "David Gooding"
+format: pdf
+editor: visual
+execute:
+  dir: project
+---
+
+## Background
+
+The data for our hands-on session comes from GEO entry: GSE37704, which is associated with the following publication:
+
+Trapnell C, Hendrickson DG, Sauvageau M, Goff L et al. "Differential analysis of gene regulation at transcript resolution with RNA-seq". Nat Biotechnol 2013 Jan;31(1):46-53. PMID: 23222703 The authors report on differential analysis of lung fibroblasts in response to loss of the developmental transcription factor HOXA1. Their results and others indicate that HOXA1 is required for lung fibroblast and HeLa cell cycle progression. In particular their analysis show that "loss of HOXA1 results in significant expression level changes in thousands of individual transcripts, along with isoform switching events in key regulators of the cell cycle". For our session we have used their Sailfish gene-level estimated counts and hence are restricted to protein-coding genes only.
+
+## Data Import
+
+Load our data files
+
+```{r}
+library(DESeq2)
+
+countFile <- read.csv("GSE37704_featurecounts.csv", row.names = 1)
+metaFile <- read.csv("GSE37704_metadata.csv", row.names = 1)
+
+```
+
+```{r}
+metaFile <- "GSE37704_metadata.csv"
+countFile <- "GSE37704_featurecounts.csv"
+
+# Import metadata
+colData <- read.csv(metaFile, row.names = 1)
+head(colData)
+
+# Import count data
+countData <- read.csv(countFile, row.names = 1)
+head(countData)
+```
+
+## Setting up for DESeq
+
+Setup DESeq object
+
+We need to remove the first coloum of our dataset
+
+> Q1. Complete the code below to remove the troublesome first column from countData
+
+```{r}
+countData <- as.matrix(countData[, -1])
+head(countData)
+```
+
+We need filter out where data is 0.
+
+> Q2. Complete the code below to filter countData to exclude genes (i.e. rows) where we have 0 read count across all samples (i.e. columns). Tip: What will rowSums() of countData return and how could you use it in this context?
+
+```{r}
+countData <- countData[rowSums(countData) > 0, ]
+head(countData)
+```
+
+## Run DESeq
+
+```{r}
+library(DESeq2)
+
+dds <- DESeqDataSetFromMatrix(countData = countData,
+  colData = colData,
+  design = ~condition
+)
+
+dds <- DESeq(dds)
+
+dds
+```
+
+Next, get results for the HoxA1 knockdown versus control siRNA (remember that these were labeled as "hoxa1_kd" and "control_sirna" in our original colData metaFile input to DESeq, you can check this above and by running resultsNames(dds) command).
+
+```{r}
+res <- results(dds)
+dds <- DESeq(dds)
+
+head(res)
+```
+
+> Q.Call the summary() function on your results to get a sense of how many genes are up or down-regulated at the default 0.1 p-value cutoff.
+
+```{r}
+summary(res)
+```
+
+## Make a Results Figure
+
+```{r}
+library(ggplot2)
+
+ggplot(res) +
+  aes(x = log2FoldChange,
+      y = -log(padj)) +
+  geom_point()
+```
+
+Add some color...
+
+```{r}
+mycols <- rep("gray", nrow(res))
+mycols[abs(res$log2FoldChange) > 2] <- "blue"
+mycols[res$padj > 0.01] <- "gray"
+
+ggplot(res) +
+  aes(x = log2FoldChange,
+      y = -log(padj)) +
+  geom_point(col = mycols) +
+  xlab("Log2(FoldChange)") +
+  ylab("-Log(P-value)") +
+  geom_vline(xintercept = c(-2, 2), col = "red") +
+  geom_hline(yintercept = -log(0.05), col="red")
+```
+
+## Add Annotation Data
+
+```{r}
+library(AnnotationDbi)
+library(org.Hs.eg.db)
+
+columns(org.Hs.eg.db)
+```
+
+> Q. Use the mapIDs() function multiple times to add SYMBOL, ENTREZID and GENENAME annotation to our results by completing the code below.
+
+```{r}
+res$symbol = mapIds(org.Hs.eg.db,
+                    keys=rownames(res),
+                    keytype="ENSEMBL",
+                    column="SYMBOL",
+                    multiVals="first")
+
+res$entrez = mapIds(org.Hs.eg.db,
+                    keys=rownames(res),
+                    keytype="ENSEMBL",
+                    column="ENTREZID",
+                    multiVals="first")
+
+res$name = mapIds(org.Hs.eg.db,
+                  keys=rownames(res),
+                  keytype="ENSEMBL",
+                  column="GENENAME",
+                  multiVals="first")
+
+head(res, 10)
+```
+
+> Q. Q. Finally for this section let's reorder these results by adjusted p-value and save them to a CSV file in your current project directory.
+
+```{r}
+res <- res[order(res$padj), ]
+write.csv(res, file="deseq_results.csv")
+```
+
+##Pathway Analysis
+
+```{r}
+library(pathview)
+library(gage)
+library(gageData)
+
+data(kegg.sets.hs)
+data(sigmet.idx.hs)
+
+kegg.sets.hs = kegg.sets.hs[sigmet.idx.hs]
+
+head(kegg.sets.hs, 3)
+```
+
+```{r}
+foldchanges = res$log2FoldChange
+names(foldchanges) = res$entrez
+head(foldchanges)
+```
+
+Now, let’s run the gage pathway analysis
+
+```{r}
+keggres = gage(foldchanges, gsets=kegg.sets.hs)
+attributes(keggres)
+head(keggres$less)
+```
+
+Take any "pathways" via thier KEGG hsa ID and our `foldchanges` vector and see how our genes map to the pathway
+
+```{r}
+pathview(gene.data=foldchanges, pathway.id="hsa04110")
+```
+
+Let's process our results a bit more to automagicaly pull out the top 5 upregulated pathways
+
+```{r}
+keggrespathways <- rownames(keggres$greater)[1:5]
+
+# Extract the 8 character long IDs part of each string
+keggresids = substr(keggrespathways, start=1, stop=8)
+keggresids
+```
+
+Lets pass these IDs in keggresids to the pathview() function to draw plots for all the top 5 pathways.
+
+```{r}
+pathview(gene.data=foldchanges, pathway.id=keggresids, species="hsa")
+```
+
+> Q. Can you do the same procedure as above to plot the pathview figures for the top 5 down-regulated pathways?
+
+![](hsa04640.pathview.png)
+
+![](hsa04630.pathview.png)
+
+![](hsa00140.pathview.png)
+
+![](hsa04142.pathview.png)
+
+![](hsa04330.pathview.png)
+
+### Gene Ontology (GO)
+
+```{r}
+library(gage)
+library(gageData)
+
+# Load Gene Ontology datasets
+data(go.sets.hs)
+data(go.subs.hs)
+
+# Focus on Biological Process (BP)
+gobpsets <- go.sets.hs[go.subs.hs$BP]
+
+# Run GO analysis
+gobpres <- gage(foldchanges, gsets = gobpsets)
+
+# View results
+lapply(gobpres, head)
+```
+
+### Reactome Analysis
+
+```{r}
+sig_genes <- res[res$padj <= 0.05 & !is.na(res$padj), "symbol"]
+
+print(paste("Total number of significant genes:", length(sig_genes)))
+```
+
+```{r}
+write.table(sig_genes,
+            file = "significant_genes.txt",
+            row.names = FALSE,
+            col.names = FALSE,
+            quote = FALSE)
+```
+
+> Q.What pathway has the most significant “Entities p-value”? Do the most significant pathways listed match your previous KEGG results? What factors could cause differences between the two methods?
+
+The most significant pathway is Cell Cycle, Mitotic, with an Entities p-value of 1.48 × 10⁻⁵. These results were similar to the previous KEGG analysis because both identified pathways related to cell division and cell cycle regulation. Our KEGG analysis used fold changes, while Reactome used a list of significant genes.
+
+## Save our results to CSV
