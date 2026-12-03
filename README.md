@@ -18,7 +18,7 @@ My classwork from [Bimm143 at UC San Diego](https://bioboot.github.io/bimm143_F2
   
 - Class 13: [Differential Gene Expression Mini-Project](class13_miniproject/class13-miniproject.md)
   
-- Class 15: [UNIX for Bioinformatics](class15/Class%2015%20Using%20AWS%20Instances.md)
+- Class 15: [UNIX for Bioinformatics](https://github.com/sirdgooding/bimm143_github/blob/main/class15/Class%2015%20Using%20AWS%20Instances.md)
   
 - Class 16: [Cloud Computing with AWS](class16/Class16.md)
   
