@@ -24,4 +24,4 @@ My classwork from [Bimm143 at UC San Diego](https://bioboot.github.io/bimm143_F2
   
 - Class 17: [Genome Informatics and RNA-Seq](class17/class17.md)
   
-- Class 18: [Investigating Pertussis Resurgence](class18/Class_18_-_MiniProject.md)
+- Class 18: [Investigating Pertussis Resurgence](https://github.com/sirdgooding/bimm143_github/blob/main/class18/Class%2018%20-%20MiniProject.md)
